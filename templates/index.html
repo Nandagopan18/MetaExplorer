@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Metadata Analyzer</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #1e293b;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+        }
+        h1 { color: #38bdf8; text-align: center; margin-top: 0; }
+        .upload-section {
+            border: 2px dashed #38bdf8;
+            padding: 20px;
+            text-align: center;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            background: #0f172a;
+        }
+        button {
+            background-color: #38bdf8;
+            color: #0f172a;
+            border: none;
+            padding: 10px 20px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover { background-color: #0ea5e9; }
+        .result-box { display: none; margin-top: 20px; }
+        .hash-tag {
+            background: #1e1b4b;
+            border-left: 4px solid #818cf8;
+            padding: 10px;
+            font-family: monospace;
+            margin-bottom: 20px;
+        }
+        #map { height: 300px; width: 100%; border-radius: 6px; margin-top: 15px; display: none;}
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid #334155; }
+        th { color: #38bdf8; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🔍 Universal Forensic Metadata Analyzer</h1>
+    <p style="text-align: center; color: #94a3b8;">Upload an evidence file to extract metadata, check MD5 integrity, and map geolocation data.</p>
+    
+    <div class="upload-section">
+        <form id="uploadForm">
+            <input type="file" id="fileInput" required><br><br>
+            <button type="submit">Analyze Evidence</button>
+        </form>
+    </div>
+
+    <div class="result-box" id="resultBox">
+        <h2>Report Summary</h2>
+        <div class="hash-tag">
+            <strong>MD5 Hash (File Integrity):</strong> <span id="md5Hash"></span>
+        </div>
+
+        <div id="geoSection">
+            <h3>📍 Geolocation Evidence</h3>
+            <p id="geoCoords"></p>
+            <div id="map"></div>
+        </div>
+
+        <h3>Metadata Properties</h3>
+        <table id="metaTable">
+            <thead>
+                <tr><th>Property</th><th>Value</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let map;
+    let marker;
+
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fileInput = document.getElementById('fileInput');
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        const response = await fetch('/analyze', { method: 'POST', body: formData });
+        const data = await response.json();
+
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        document.getElementById('resultBox').style.display = 'block';
+        document.getElementById('md5Hash').innerText = data.md5_hash;
+
+        const tbody = document.querySelector('#metaTable tbody');
+        tbody.innerHTML = `<tr><td>File Name</td><td>${data.filename}</td></tr>
+                           <tr><td>File Size</td><td>${data.file_size_bytes} bytes</td></tr>`;
+        
+        for (const [key, val] of Object.entries(data.exif_data)) {
+            tbody.innerHTML += `<tr><td>${key}</td><td>${val}</td></tr>`;
+        }
+
+        const lat = data.location.latitude;
+        const lon = data.location.longitude;
+        const mapDiv = document.getElementById('map');
+        const geoCoords = document.getElementById('geoCoords');
+
+        if (lat && lon) {
+            geoCoords.innerText = `Latitude: ${lat}, Longitude: ${lon}`;
+            mapDiv.style.display = 'block';
+            
+            if (!map) {
+                map = L.map('map').setView([lat, lon], 13);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+                marker = L.marker([lat, lon]).addTo(map);
+            } else {
+                map.setView([lat, lon], 13);
+                marker.setLatLng([lat, lon]);
+            }
+        } else {
+            geoCoords.innerText = "No GPS coordinates found in this file.";
+            mapDiv.style.display = 'none';
+        }
+    });
+</script>
+</body>
+</html>
